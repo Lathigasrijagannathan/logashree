@@ -1,0 +1,181 @@
+{
+  "name": "Customer Confirmation Email",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "customer-confirmation",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "customer-webhook",
+      "name": "Receive Customer Lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $json.body || $json;\nconst name = String(lead.customer_name || lead.name || '').trim();\nconst email = String(lead.email || '').trim();\nconst projectType = String(lead.project_type || '').trim();\nconst message = String(lead.message || '').trim();\nconst isValid = name.length > 0 && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);\nreturn [{json: {customer_name: name, email, project_type: projectType, message, isValid, email_subject: `Thank you for contacting Kalpavriksha Interiors, ${name}!`, email_body: `Dear ${name},\\n\\nThank you for your inquiry! We are happy that you are considering Kalpavriksha Interiors for your project.\\n\\nWe offer interior design services for homes and offices in Chennai, including personalized design planning and space solutions.\\n\\nYour inquiry details:\\nProject Type: ${projectType}\\nYour Message: ${message}\\n\\nOur team has received your request and will contact you soon.\\n\\nThank you,\\nKalpavriksha Interiors Team`}}];"
+      },
+      "id": "validate-lead",
+      "name": "Validate Lead and Prepare Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.isValid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-valid",
+      "name": "Is Customer Data Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "YOUR_VERIFIED_SENDER_EMAIL",
+        "toEmail": "={{ $json.email }}",
+        "subject": "={{ $json.email_subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.email_body }}",
+        "options": {}
+      },
+      "id": "send-confirmation",
+      "name": "Send Customer Confirmation",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [880, 200],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json: {status: 'confirmation_email_sent', email: $('Validate Lead and Prepare Email').first().json.email, customer_name: $('Validate Lead and Prepare Email').first().json.customer_name, logged_at: new Date().toISOString()}}];"
+      },
+      "id": "log-success",
+      "name": "Log Email Sent Successfully",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "success-response",
+      "name": "Return Success Status",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1320, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"status\":\"needs_review\",\"message\":\"Customer name or valid email is missing. Confirmation email was not sent.\"}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "invalid-response",
+      "name": "Return Invalid Lead Status",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [880, 420]
+    }
+  ],
+  "connections": {
+    "Receive Customer Lead": {
+      "main": [
+        [
+          {
+            "node": "Validate Lead and Prepare Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Lead and Prepare Email": {
+      "main": [
+        [
+          {
+            "node": "Is Customer Data Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Customer Data Valid?": {
+      "main": [
+        [
+          {
+            "node": "Send Customer Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Invalid Lead Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Customer Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Log Email Sent Successfully",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Email Sent Successfully": {
+      "main": [
+        [
+          {
+            "node": "Return Success Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
